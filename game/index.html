@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DINNER BELL — a turkey escape</title>
+<style>
+  /* The field is a fixed 1280×720 canvas, scaled to the window by CSS alone: the game never reads the
+     window size, so a screenshot and a playthrough draw the same pixels. */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #170e19; }
+  #stage { position: fixed; inset: 0; display: grid; place-items: center; }
+  #game {
+    display: block;
+    width: min(100vw, calc(100vh * 16 / 9));
+    height: min(100vh, calc(100vw * 9 / 16));
+    background: #2b1b2e;
+    touch-action: none;
+    cursor: default;
+  }
+  /* Read aloud, never seen: what a screen reader announces about the run. */
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  noscript { position: absolute; inset: 0; display: grid; place-items: center; color: #f2e4c9;
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720"
+    aria-label="DINNER BELL: run the turkey right, change lanes to dodge knives and oven doors, and gobble to sprint — the gobble is the farmer's dinner bell"></canvas>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<noscript>DINNER BELL needs JavaScript to run.</noscript>
+<script src="./src/palette.js"></script>
+<script src="./src/config.js"></script>
+<script src="./src/rng.js"></script>
+<script src="./src/terrain.js"></script>
+<script src="./src/turkey.js"></script>
+<script src="./src/farmer.js"></script>
+<script src="./src/hazards.js"></script>
+<script src="./src/corn.js"></script>
+<script src="./src/hud.js"></script>
+<script src="./src/audio.js"></script>
+<script src="./src/scenes.js"></script>
+<script src="./src/input.js"></script>
+<script src="./src/shots.js"></script>
+<script src="./src/loop.js"></script>
+</body>
+</html>
