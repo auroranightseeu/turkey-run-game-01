@@ -21,6 +21,9 @@ window.DN = window.DN || {};
   const TURKEY_W = 96;
   const TURKEY_H = 84;
   const HOP_LIFT = 78;
+  // How long the landing squash takes to decay: long enough to see in a still, short enough to read
+  // as impact rather than a wobble.
+  const LAND_SECONDS = 0.18;
 
   function createTurkey() {
     return {
@@ -42,6 +45,8 @@ window.DN = window.DN || {};
       lives: C.LIVES,
       invulnerable: 0,
       stumbleT: 0,
+      landT: 0,
+      hitCount: 0,
       runPhase: 0,
       speedPx: C.BASE_SPEED_PX,
       travelledPx: 0,
@@ -61,6 +66,8 @@ window.DN = window.DN || {};
         this.lives = C.LIVES;
         this.invulnerable = 0;
         this.stumbleT = 0;
+        this.landT = 0;
+        this.hitCount = 0;
         this.runPhase = 0;
         this.speedPx = C.BASE_SPEED_PX;
         this.travelledPx = 0;
@@ -90,6 +97,9 @@ window.DN = window.DN || {};
         this.invulnerable = C.INVULNERABLE_SECONDS;
         this.stumbleT = 0.42;
         this.breath = Math.max(0, this.breath - 0.25);
+        // The loop watches this counter to throw feathers, shake the camera and freeze a beat; the
+        // bird itself stays free of effects code, so a hit is still one rule in one place.
+        this.hitCount += 1;
         if (this.lives <= 0) {
           this.lives = 0;
           this.state = STATE.CAUGHT;
@@ -131,10 +141,14 @@ window.DN = window.DN || {};
           if (t >= 1) {
             this.hopLift = 0;
             this.state = STATE.RUN;
+            // The landing beat: a short squash that decays, so a hop ends with weight instead of
+            // stopping dead in the air.
+            this.landT = 1;
           }
         } else {
           this.hopLift = 0;
         }
+        if (this.landT > 0) this.landT = Math.max(0, this.landT - dt / LAND_SECONDS);
 
         // Gobble: a held Space past the hold threshold spends breath and doubles the stride. With no
         // breath left the bird falls back to a run, so the meter is a budget, never a free toggle.
@@ -212,9 +226,13 @@ window.DN = window.DN || {};
         const cy = this.y - this.hopLift + bob;
         const cx = this.x;
         const lean = (this.lane - this.laneFrom) * (1 - this.laneT) * -0.14 + (this.gobbling ? 0.10 : 0);
+        const squash = this.bodyScale();
 
         ctx.save();
         ctx.translate(cx, cy);
+        // Squash and stretch scale about the feet, so the bird keeps standing on its lane line: the
+        // hop stretches as it leaves the ground and squashes as it lands, and a gobble lengthens it.
+        ctx.scale(squash.x, squash.y);
         if (this.stumbleT > 0) {
           ctx.rotate(Math.sin(this.stumbleT * 46) * 0.16);
         } else {
@@ -234,6 +252,33 @@ window.DN = window.DN || {};
         this.drawHead(ctx);
 
         ctx.restore();
+      },
+
+      // Volume-preserving squash: one axis gains what the other loses, so the bird reads as a soft
+      // body rather than a scaled picture. Stretch on the way up, squash on the landing beat, and a
+      // small ripple with the stride at a run.
+      bodyScale: function () {
+        let sy = 1;
+        let sx = 1;
+
+        if (this.state === STATE.HOP) {
+          const t = Math.min(1, this.hopT / C.HOP_SECONDS);
+          // Fastest at the start of the rise, easing back to neutral at the apex.
+          sy = 1 + 0.20 * Math.cos(t * Math.PI * 0.5) * (1 - t * 0.35);
+        }
+        if (this.landT > 0) {
+          const k = Math.sin(this.landT * Math.PI);
+          sy = 1 - 0.22 * k;
+        }
+        if (this.state === STATE.GOBBLE) {
+          sy += 0.05;
+        }
+        if (this.state === STATE.RUN || this.state === STATE.STUMBLE) {
+          sy += Math.sin(this.runPhase * Math.PI * 4) * 0.035;
+        }
+
+        sx = 1 / sy;
+        return { x: sx, y: sy };
       },
 
       drawLegs: function (ctx) {
@@ -309,6 +354,28 @@ window.DN = window.DN || {};
           ctx.arc(-6 + r * 3, -38 + r * 9, 22 - r * 2, 0.35, 1.9);
           ctx.stroke();
         }
+
+        // A gobble ruffles the plumage: spiky feathers stand off the back and the breast catches a
+        // warmer light, so the call changes the silhouette and not only the sound.
+        if (this.gobbling) {
+          const ruffle = Math.sin(this.runPhase * Math.PI * 3) * 0.5 + 0.5;
+          ctx.fillStyle = DN.alpha(P.mustard, 0.55 + ruffle * 0.35);
+          for (let i = 0; i < 6; i += 1) {
+            const a = -2.55 + i * 0.30;
+            const r0 = 30 + (i % 2) * 4;
+            const r1 = r0 + 11 + ruffle * 5;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * r0, -36 + Math.sin(a) * r0);
+            ctx.lineTo(Math.cos(a - 0.11) * r1, -36 + Math.sin(a - 0.11) * r1);
+            ctx.lineTo(Math.cos(a + 0.11) * r1, -36 + Math.sin(a + 0.11) * r1);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.fillStyle = DN.alpha(P.cream, 0.22 + ruffle * 0.18);
+          ctx.beginPath();
+          ctx.ellipse(13, -30, 21, 22, 0.12, 0, Math.PI * 2);
+          ctx.fill();
+        }
       },
 
       drawWing: function (ctx) {
@@ -328,11 +395,14 @@ window.DN = window.DN || {};
       },
 
       drawHead: function (ctx) {
-        const gobbleTilt = this.gobbling ? -0.22 : 0;
+        const gobbleTilt = this.gobbling ? -0.30 : 0;
         const bobHead = Math.sin(this.runPhase * Math.PI * 2 + 1.2) * 1.8;
+        // The head lifts and the neck cranes when the bird calls: the gobble has to read as posture,
+        // not just as two rings of sound.
+        const crane = this.gobbling ? -7 : 0;
 
         ctx.save();
-        ctx.translate(30, -66 + bobHead);
+        ctx.translate(30, -66 + bobHead + crane);
         ctx.rotate(gobbleTilt);
 
         // Neck.

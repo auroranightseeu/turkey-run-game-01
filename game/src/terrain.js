@@ -56,6 +56,54 @@ window.DN = window.DN || {};
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, F.width, F.height);
 
+      // A low sun sitting on the horizon: the single light source the whole palette is graded
+      // against. Additive, with widening haloes, so the sky has a brightest point instead of being
+      // one flat band — the thing a contact sheet reads first.
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      const sunX = 962;
+      const sunY = 392;
+
+      const wide = ctx.createRadialGradient(sunX, sunY, 20, sunX, sunY, 520);
+      wide.addColorStop(0, DN.alpha(P.mustard, 0.28));
+      wide.addColorStop(0.35, DN.alpha(P.burntOrange, 0.15));
+      wide.addColorStop(1, DN.alpha(P.maroon, 0));
+      ctx.fillStyle = wide;
+      ctx.beginPath();
+      ctx.ellipse(sunX, sunY, 520, 250, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const mid = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 190);
+      mid.addColorStop(0, DN.alpha(P.cream, 0.70));
+      mid.addColorStop(0.25, DN.alpha(P.mustard, 0.40));
+      mid.addColorStop(1, DN.alpha(P.burntOrange, 0));
+      ctx.fillStyle = mid;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, 190, 0, Math.PI * 2);
+      ctx.fill();
+
+      // The disc itself, flattened by the haze.
+      ctx.fillStyle = DN.alpha(P.cream, 0.92);
+      ctx.beginPath();
+      ctx.ellipse(sunX, sunY, 46, 32, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // A few birds crossing the light, small enough to be texture rather than characters.
+      ctx.strokeStyle = DN.alpha(P.woodDark, 0.30);
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 5; i += 1) {
+        const bx = 180 + i * 133 + Math.sin(i * 2.1) * 26;
+        const by = 150 + (i % 3) * 44 + Math.cos(i * 1.7) * 12;
+        const s = 4 + (i % 2) * 2;
+        ctx.beginPath();
+        ctx.moveTo(bx - s, by);
+        ctx.quadraticCurveTo(bx - s * 0.4, by - s * 0.9, bx, by - s * 0.15);
+        ctx.quadraticCurveTo(bx + s * 0.4, by - s * 0.9, bx + s, by);
+        ctx.stroke();
+      }
+
       // The last light on the horizon, warming as the run reaches the kitchen.
       ctx.fillStyle = DN.alpha(P.mustard, 0.12 + 0.16 * w.kitchen);
       ctx.beginPath();
@@ -67,7 +115,14 @@ window.DN = window.DN || {};
         ctx.fillRect(0, 0, F.width, 470);
       }
       if (w.kitchen > 0.01) {
-        ctx.fillStyle = DN.alpha(P.woodDark, 0.42 * w.kitchen);
+        // Indoors, but not a black box: the kitchen is lit by its own oven, so the wall runs from a
+        // dark ceiling down to a warm amber floor. A flat dark wash here is what made the cover
+        // frame read as "murky" in the contact sheet.
+        const room = ctx.createLinearGradient(0, 0, 0, 470);
+        room.addColorStop(0, DN.alpha(P.woodDark, 0.62 * w.kitchen));
+        room.addColorStop(0.55, DN.alpha(P.woodDark, 0.46 * w.kitchen));
+        room.addColorStop(1, DN.alpha(P.burntOrange, 0.30 * w.kitchen));
+        ctx.fillStyle = room;
         ctx.fillRect(0, 0, F.width, 470);
       }
     }
@@ -432,12 +487,40 @@ window.DN = window.DN || {};
       ctx.globalAlpha = w.kitchen;
       for (let i = 0; i < steam.length; i += 1) {
         const s = steam[i];
-        ctx.fillStyle = DN.alpha(P.cream, 0.13 * (1 - s.t) + 0.03);
-        ctx.beginPath();
+        ctx.fillStyle = DN.alpha(P.cream, 0.13 * (1 - s.t) + 0.03);        ctx.beginPath();
         ctx.ellipse(s.x, s.y, s.r * (1 + s.t), s.r * (1 + s.t) * 0.8, 0, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
+    }
+
+    // The kitchen's own light: two warm pools thrown by the range and the ovens, laid additively over
+    // the finished room so the walls and floor pick up the fire instead of sitting in a flat wash.
+    function drawRoomLight(ctx, w) {
+      if (w.kitchen < 0.02) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = w.kitchen;
+
+      const a = ctx.createRadialGradient(300, 470, 20, 300, 470, 420);
+      a.addColorStop(0, DN.alpha(P.mustard, 0.26));
+      a.addColorStop(0.45, DN.alpha(P.burntOrange, 0.12));
+      a.addColorStop(1, DN.alpha(P.maroon, 0));
+      ctx.fillStyle = a;
+      ctx.beginPath();
+      ctx.ellipse(300, 470, 420, 300, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const b = ctx.createRadialGradient(1010, 430, 10, 1010, 430, 360);
+      b.addColorStop(0, DN.alpha(P.mustard, 0.22));
+      b.addColorStop(0.4, DN.alpha(P.burntOrange, 0.10));
+      b.addColorStop(1, DN.alpha(P.maroon, 0));
+      ctx.fillStyle = b;
+      ctx.beginPath();
+      ctx.ellipse(1010, 430, 360, 280, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
     }
 
     return {
@@ -474,6 +557,7 @@ window.DN = window.DN || {};
 
         drawLanes(ctx, w, scroll);
         drawGround(ctx, w, scroll);
+        drawRoomLight(ctx, w);
         drawSteam(ctx, w);
       },
     };

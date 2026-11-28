@@ -20,6 +20,11 @@ window.DN = window.DN || {};
   // He corners once the bell has been rung enough to matter, and SPOTTED is the full-meter version.
   const LUNGE_FROM_RAGE = 30;
 
+  // Drawing only: a nearer-to-camera farmer, sized up and dropped so his body clears the bird's tail
+  // fan. Kept out of the update so the chase is bit-for-bit the same game.
+  const FARMER_SCALE = 1.18;
+  const FARMER_LIFT = 26;
+
   function createFarmer() {
     return {
       state: STATE.CHASE,
@@ -156,7 +161,11 @@ window.DN = window.DN || {};
 
       draw: function (ctx) {
         const x = this.x;
-        const y = this.y;
+        // He is drawn a little larger and a little lower than his lane line: the farmer is nearer the
+        // camera than the bird, which is what lets him show past the tail fan that would otherwise
+        // hide him. This is a drawing offset only — his lane, gap and lunges are untouched, so the
+        // chase plays exactly as before.
+        const y = this.y + FARMER_LIFT;
         const angry = this.rage / C.RAGE_MAX;
         const lunge = this.state === STATE.LUNGE ? Math.min(1, this.lungeT / C.FARMER_LUNGE_SECONDS) : 0;
         const lean = 0.10 + angry * 0.10 + Math.sin(lunge * Math.PI) * 0.12;
@@ -164,6 +173,7 @@ window.DN = window.DN || {};
 
         ctx.save();
         ctx.translate(x, y);
+        ctx.scale(FARMER_SCALE, FARMER_SCALE);
 
         // His shadow, then the red aura that reads as SPOTTED from across the contact sheet.
         ctx.fillStyle = DN.alpha('#120a08', 0.34);
@@ -188,6 +198,18 @@ window.DN = window.DN || {};
 
         ctx.rotate(-lean);
 
+        // The body is painted twice: once into a scratch buffer to get an exact silhouette, then
+        // that silhouette is stamped behind the real body as a dark rim. A hand-drawn rim was tried
+        // first and kept missing parts of his outline; the buffer is the same shapes he is actually
+        // made of, so it cannot drift out of register.
+        this.drawSilhouetted(ctx, angry, stride);
+
+        ctx.restore();
+      },
+
+      // Everything that makes up the farmer, minus shadow and aura, so the same shapes can serve as
+      // both his body and his outline.
+      drawBody: function (ctx, angry, stride) {
         // Legs: denim, mid-stride, one forward and one back.
         ctx.strokeStyle = DN.shade('#3f5570', -0.18);
         ctx.lineWidth = 15;
@@ -207,8 +229,65 @@ window.DN = window.DN || {};
         this.drawTorso(ctx, angry);
         this.drawHead(ctx, angry);
         this.drawBell(ctx, angry);
+      },
 
-        ctx.restore();
+      // Stamps an exact copy of his body behind him in ink, a few pixels larger. The silhouette comes
+      // from the same drawBody() call the real body uses, so it always matches his pose.
+      drawSilhouetted: function (ctx, angry, stride) {
+        // The silhouette only changes when the pose does, so it is baked once per pose rather than
+        // rebuilt every frame. Everything here is at 1:1 — an earlier 2.6× supersample cost ~7 ms a
+        // frame, a third of the budget, for an outline that reads identically at this size.
+        const w = 200, h = 240;              // his widest pose plus room for the dilation
+        const ox = w / 2, oy = h - 18;       // his feet sit near the bottom of the buffer
+
+        // The pose inputs are quantised to what is actually visible, so a few dozen distinct
+        // silhouettes cover the whole game instead of one per animation frame. Stride is bucketed
+        // coarsely on purpose: his legs are thin, and a ring that lags them by a pixel is invisible,
+        // while rebaking every frame is not.
+        const poseKey = Math.round(angry * 8) + ':' + Math.round(stride / 5);
+        if (!this._buf) {
+          this._buf = document.createElement('canvas');
+          this._buf.width = w;
+          this._buf.height = h;
+          this._bufCtx = this._buf.getContext('2d');
+          this._ring = document.createElement('canvas');
+          this._ring.width = w;
+          this._ring.height = h;
+          this._ringCtx = this._ring.getContext('2d');
+        }
+
+        if (this._poseKey !== poseKey) {
+          this._poseKey = poseKey;
+          const b = this._bufCtx;
+          b.setTransform(1, 0, 0, 1, 0, 0);
+          b.clearRect(0, 0, w, h);
+          b.setTransform(1, 0, 0, 1, ox, oy);
+          this.drawBody(b, angry, stride);
+
+          // Ink the silhouette: flood the buffer, keep only what the body already covers.
+          b.setTransform(1, 0, 0, 1, 0, 0);
+          b.globalCompositeOperation = 'source-in';
+          b.fillStyle = '#070403';
+          b.fillRect(0, 0, w, h);
+          b.globalCompositeOperation = 'source-over';
+
+          // Grow it by stamping the ink around the compass at two radii. Cheaper than a scale-up and
+          // it keeps the edge hard at every radius, which a single fat dilation does not.
+          const r = this._ringCtx;
+          r.setTransform(1, 0, 0, 1, 0, 0);
+          r.clearRect(0, 0, w, h);
+          const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.707, 0.707], [-0.707, 0.707], [0.707, -0.707], [-0.707, -0.707]];
+          for (const rad of [3.5, 2]) {
+            for (const [dx, dy] of dirs) {
+              r.setTransform(1, 0, 0, 1, dx * rad, dy * rad);
+              r.drawImage(this._buf, 0, 0);
+            }
+          }
+          r.setTransform(1, 0, 0, 1, 0, 0);
+        }
+
+        ctx.drawImage(this._ring, -ox, -oy, w, h);
+        this.drawBody(ctx, angry, stride);
       },
 
       drawTorso: function (ctx, angry) {

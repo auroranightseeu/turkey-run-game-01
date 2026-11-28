@@ -23,6 +23,7 @@ window.DN = window.DN || {};
       nextOvenAt: 1.2,
       hitFlash: 0,
       lassoTaken: false,
+      t: 0,
 
       reset: function () {
         this.items.length = 0;
@@ -31,6 +32,7 @@ window.DN = window.DN || {};
         this.nextOvenAt = 1.2;
         this.hitFlash = 0;
         this.lassoTaken = false;
+        this.t = 0;
       },
 
       knifeInterval: function (distanceM) {
@@ -96,6 +98,7 @@ window.DN = window.DN || {};
         const turkey = world.turkey;
         const farmer = world.farmer;
 
+        this.t += dt;
         if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
 
         // Knives come from ahead on a timer that tightens with distance.
@@ -188,6 +191,25 @@ window.DN = window.DN || {};
       drawKnife: function (ctx, item) {
         const s = 1.15 * item.size;
 
+        // Motion: a thrown knife is the fastest thing on screen, so it leaves a fading wedge behind
+        // it and a hard specular flash that sweeps as it spins. Both are what make a thin blade read
+        // at contact-sheet size, where the blade alone is a few pixels of grey.
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const trail = ctx.createLinearGradient(item.x, item.y, item.x + 190, item.y);
+        trail.addColorStop(0, DN.alpha(P.steel, 0.30));
+        trail.addColorStop(0.35, DN.alpha(P.cream, 0.12));
+        trail.addColorStop(1, DN.alpha(P.cream, 0));
+        ctx.fillStyle = trail;
+        ctx.beginPath();
+        ctx.moveTo(item.x + 4, item.y - 15);
+        ctx.lineTo(item.x + 196, item.y - 4);
+        ctx.lineTo(item.x + 196, item.y + 4);
+        ctx.lineTo(item.x + 4, item.y + 15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
         ctx.save();
         ctx.translate(item.x, item.y);
         ctx.rotate(item.spin);
@@ -202,11 +224,13 @@ window.DN = window.DN || {};
         ctx.fillStyle = P.steel;
         ctx.fill();
 
+        // A cream edge along the cutting side: the blade is steel on a dark kitchen, so the edge is
+        // the part that catches the eye.
         ctx.beginPath();
         ctx.moveTo(-4, 30);
         ctx.bezierCurveTo(14, 18, 18, -2, 12, -30);
-        ctx.strokeStyle = DN.shade(P.steel, 0.45);
-        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = DN.alpha(P.cream, 0.85);
+        ctx.lineWidth = 2.6;
         ctx.stroke();
 
         ctx.fillStyle = DN.alpha(P.cream, 0.75);
@@ -228,6 +252,32 @@ window.DN = window.DN || {};
         ctx.fill();
 
         ctx.restore();
+
+        // The glint: a four-point star that blooms and dies as the blade turns to face the light.
+        const phase = (item.spin * 0.5) % (Math.PI * 2);
+        const flare = Math.max(0, Math.sin(phase));
+        if (flare > 0.05) {
+          const r = 5 + flare * 13;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.translate(item.x + 8, item.y - 14);
+          ctx.fillStyle = DN.alpha(P.cream, 0.9 * flare);
+          ctx.beginPath();
+          ctx.moveTo(-r, 0);
+          ctx.lineTo(0, -r * 0.30);
+          ctx.lineTo(r, 0);
+          ctx.lineTo(0, r * 0.30);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(0, -r);
+          ctx.lineTo(r * 0.30, 0);
+          ctx.lineTo(0, r);
+          ctx.lineTo(-r * 0.30, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
       },
 
       drawOven: function (ctx, item) {
@@ -241,21 +291,43 @@ window.DN = window.DN || {};
         ctx.fillStyle = DN.shade(P.steel, -0.38);
         ctx.fillRect(x - 68, y - 116, 136, 12);
 
+        // The fire is always lit, and the door being shut is what makes it a hazard rather than a
+        // campfire: a warm spill on the floor tells the player "hot" from a whole lane away, and the
+        // flicker keeps the frame from ever looking like a flat grey box.
+        const flick = 0.82 + 0.18 * Math.sin(this.t * 11.3 + item.phase * 9)
+          + 0.10 * Math.sin(this.t * 27.7 + item.phase * 4);
+        const heat = (0.45 + open * 0.55) * flick;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        // The light pool on the floor and the wall behind: additive, so it brightens what is already
+        // there instead of painting an orange blob over it.
+        const pool = ctx.createRadialGradient(x, y - 4, 8, x, y - 4, 210);
+        pool.addColorStop(0, DN.alpha(P.mustard, 0.42 * heat));
+        pool.addColorStop(0.45, DN.alpha(P.burntOrange, 0.18 * heat));
+        pool.addColorStop(1, DN.alpha(P.danger, 0));
+        ctx.fillStyle = pool;
+        ctx.beginPath();
+        ctx.ellipse(x, y - 4, 210, 96, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const halo = ctx.createRadialGradient(x, y - 58, 10, x, y - 58, 140);
+        halo.addColorStop(0, DN.alpha(P.mustard, 0.55 * heat));
+        halo.addColorStop(0.5, DN.alpha(P.burntOrange, 0.22 * heat));
+        halo.addColorStop(1, DN.alpha(P.danger, 0));
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(x, y - 58, 140, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
         // The mouth: hot inside, brighter as the door swings.
         if (open > 0.02) {
-          const glow = ctx.createRadialGradient(x, y - 56, 6, x, y - 56, 96);
-          glow.addColorStop(0, DN.alpha(P.mustard, 0.85 * open));
-          glow.addColorStop(0.45, DN.alpha(P.burntOrange, 0.55 * open));
-          glow.addColorStop(1, DN.alpha(P.danger, 0));
-          ctx.fillStyle = glow;
-          ctx.beginPath();
-          ctx.arc(x, y - 56, 96, 0, Math.PI * 2);
-          ctx.fill();
-
           ctx.fillStyle = DN.alpha(P.danger, 0.55 * open);
           ctx.fillRect(x - 48, y - 96, 96, 80);
 
-          // Racks inside, and steam lifting out of the mouth.
+          // Racks inside.
           ctx.strokeStyle = DN.alpha(P.woodDark, 0.45);
           ctx.lineWidth = 3;
           for (let r = 0; r < 3; r += 1) {
@@ -264,11 +336,50 @@ window.DN = window.DN || {};
             ctx.lineTo(x + 44, y - 82 + r * 24);
             ctx.stroke();
           }
-          for (let s = 0; s < 3; s += 1) {
-            const t = (item.phase * 1.7 + s * 0.33) % 1;
-            ctx.fillStyle = DN.alpha(P.cream, 0.20 * open * (1 - t));
+
+          // Flames in the mouth: three tongues of different heights, each on its own fast flicker,
+          // drawn additively from cream through mustard to burnt orange. This is the brightest thing
+          // in the scene, which is exactly what the contact sheet was missing.
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          for (let f = 0; f < 5; f += 1) {
+            const fx = x - 34 + f * 17;
+            const wob = Math.sin(this.t * (9 + f * 1.7) + f * 2.1);
+            const h = (26 + 20 * Math.abs(wob)) * (0.6 + open * 0.6);
+            const w = 9 + Math.abs(wob) * 3;
+            const base = y - 34;
+
+            const flame = ctx.createLinearGradient(fx, base, fx, base - h);
+            flame.addColorStop(0, DN.alpha(P.cream, 0.95));
+            flame.addColorStop(0.45, DN.alpha(P.mustard, 0.85));
+            flame.addColorStop(1, DN.alpha(P.burntOrange, 0));
+            ctx.fillStyle = flame;
             ctx.beginPath();
-            ctx.ellipse(x - 26 + s * 26, y - 104 - t * 54, 10 + t * 12, 7 + t * 9, 0, 0, Math.PI * 2);
+            ctx.moveTo(fx - w, base);
+            ctx.quadraticCurveTo(fx - w * 0.5, base - h * 0.6, fx + wob * 5, base - h);
+            ctx.quadraticCurveTo(fx + w * 0.5, base - h * 0.6, fx + w, base);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // The hot floor of the mouth: a bright cream core so the deepest part of the oven is the
+          // brightest pixel in the frame.
+          const core = ctx.createRadialGradient(x, y - 30, 2, x, y - 30, 52);
+          core.addColorStop(0, DN.alpha(P.cream, 0.9 * open));
+          core.addColorStop(0.4, DN.alpha(P.mustard, 0.5 * open));
+          core.addColorStop(1, DN.alpha(P.burntOrange, 0));
+          ctx.fillStyle = core;
+          ctx.beginPath();
+          ctx.ellipse(x, y - 30, 52, 30, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // Steam lifting out of the mouth, lit from below by the fire.
+          for (let s = 0; s < 4; s += 1) {
+            const t = (item.phase * 1.7 + s * 0.25) % 1;
+            ctx.fillStyle = DN.alpha(P.cream, 0.22 * open * (1 - t));
+            ctx.beginPath();
+            ctx.ellipse(x - 30 + s * 20, y - 104 - t * 58, 10 + t * 13, 7 + t * 10, 0, 0, Math.PI * 2);
             ctx.fill();
           }
         }

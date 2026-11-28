@@ -200,21 +200,19 @@ window.DN = window.DN || {};
           bird(ctx, 1128 + i * 42, 76, i < turkey.lives);
         }
 
-        // --- hit flash and SPOTTED -------------------------------------------------------------
-        if (world.hazards && world.hazards.hitFlash > 0) {
-          const k = world.hazards.hitFlash / 0.3;
-          ctx.fillStyle = DN.alpha(P.danger, 0.30 * k);
-          ctx.fillRect(0, 0, C.FIELD.width, C.FIELD.height);
-        }
-
+        // --- SPOTTED ---------------------------------------------------------------------------
+        // The red of a hit is drawn by fx, which keeps it to the edges; a full-screen wash here
+        // would tint the art and flatten the very frame the alarm is meant to sharpen.
         if (full) {
           const pulse = 0.55 + 0.45 * Math.sin(this.spottedPulse);
+          // Kept to the corners: a wash over the whole field would tint the art red and flatten the
+          // frame, which is the opposite of what the alarm is for.
           const g = ctx.createRadialGradient(
-            C.FIELD.width / 2, C.FIELD.height / 2, 200,
-            C.FIELD.width / 2, C.FIELD.height / 2, 780,
+            C.FIELD.width / 2, C.FIELD.height / 2, 470,
+            C.FIELD.width / 2, C.FIELD.height / 2, 820,
           );
           g.addColorStop(0, DN.alpha(P.danger, 0));
-          g.addColorStop(1, DN.alpha(P.danger, 0.16 + 0.12 * pulse));
+          g.addColorStop(1, DN.alpha(P.danger, 0.20 + 0.13 * pulse));
           ctx.fillStyle = g;
           ctx.fillRect(0, 0, C.FIELD.width, C.FIELD.height);
 

@@ -39,8 +39,14 @@ window.DN = window.DN || {};
       hazards: DN.createHazards(),
       corn: DN.createCorn(),
       hud: DN.createHud(),
+      fx: DN.createFx(),
       audio: DN.createAudio(),
       scenes: DN.createScenes(),
+      // What the effects have already reacted to, so one hit makes one burst.
+      seenHits: 0,
+      seenCorn: 0,
+      seenLandT: 0,
+      gobbleEmit: 0,
     };
 
     const input = DN.createInput(canvas);
@@ -71,6 +77,10 @@ window.DN = window.DN || {};
       world.farmer.reset();
       world.hazards.reset();
       world.corn.reset();
+      world.fx.reset();
+      world.seenHits = 0;
+      world.seenCorn = 0;
+      world.seenLandT = 0;
       // The press that started the run must not also be read as a hop on its first frame.
       input.clear();
       announce('Running. Gobble to sprint, but the gobble is the farmer\'s bell.');
@@ -122,6 +132,14 @@ window.DN = window.DN || {};
     function step(dt) {
       world.time += dt;
 
+      // Hit-stop: the world holds for a few frames on impact. The effects keep ticking, so the flash
+      // and the shake carry through the freeze instead of stopping with it.
+      if (world.fx.hitstop > 0) {
+        world.fx.hitstop = Math.max(0, world.fx.hitstop - dt);
+        world.fx.update(dt, world);
+        return;
+      }
+
       // Buffered presses decay on the world's clock, so a paused game cannot hold one forever.
       input.update(dt);
 
@@ -147,30 +165,93 @@ window.DN = window.DN || {};
         if (i === 0 && typeof moved === 'number') metres = moved;
       }
 
+      // The two moments the effects listen for, read off the state the systems already keep: a new
+      // hit (the bird's own counter) and a new cob (corn's own tally). No system has to know that
+      // effects exist, so a staged frame and a played frame react the same way.
+      react(dt);
+
       world.distanceM += metres;
       // Corn's own gold bonus is added by corn.js; the score here is distance plus the plain cobs.
       world.score = Math.floor(world.distanceM) * CONFIG.SCORE_PER_M + (world.corn.picked - world.corn.goldPicked) * CONFIG.CORN_SCORE + world.corn.bonus;
       world.terrain.update(dt, world.distanceM);
+      world.fx.update(dt, world);
       world.hud.update(dt, world);
       world.audio.update(dt, world);
     }
 
+    function react(dt) {
+      const bird = world.turkey;
+      const fx = world.fx;
+
+      if (bird.hitCount !== world.seenHits) {
+        world.seenHits = bird.hitCount;
+        fx.burst(bird.x, bird.y - 52 - bird.hopLift, DN.FX_KIND.FEATHER, 13, { spread: 260, lift: 90, life: 0.85 });
+        fx.burst(bird.x, bird.y - 20, DN.FX_KIND.SPARK, 7, { spread: 320, life: 0.32, size: 0.8 });
+        fx.kick(9, CONFIG.SHAKE_SECONDS);
+        fx.freeze(CONFIG.HITSTOP_SECONDS);
+        fx.edgeFlash(1);
+      }
+
+      if (world.corn.picked !== world.seenCorn) {
+        const gained = world.corn.picked - world.seenCorn;
+        world.seenCorn = world.corn.picked;
+        fx.burst(bird.x + 14, bird.y - 46 - bird.hopLift, DN.FX_KIND.CRUMB, 8 + gained * 2, { spread: 190, lift: 60, life: 0.5 });
+        fx.kick(2.6, 0.16);
+      }
+
+      // Landing dust: the bird's own landing timer just started, so the puff is where it touched down.
+      if (bird.landT > world.seenLandT) {
+        fx.burst(bird.x, bird.y - 2, DN.FX_KIND.DUST, 8, { spread: 150, lift: 10, life: 0.45, drift: -60 });
+      }
+      world.seenLandT = bird.landT;
+
+      // A gobble shakes loose a feather or two on a slow beat: the call has to cost something
+      // visible, or it reads as a free speed button instead of a noisy one.
+      if (bird.gobbling) {
+        world.gobbleEmit -= dt;
+        if (world.gobbleEmit <= 0) {
+          world.gobbleEmit = 0.11;
+          fx.burst(bird.x - 18, bird.y - 54 - bird.hopLift, DN.FX_KIND.FEATHER, 2,
+            { spread: 90, lift: 30, life: 0.9, drift: -140, size: 0.85 });
+        }
+      } else {
+        world.gobbleEmit = 0;
+      }
+    }
+
     function draw() {
+      // The shake moves the camera, never the world: everything is painted inside this offset, so a
+      // knocked frame is the same frame displaced, and the HUD is drawn outside it and stays still.
+      const shake = world.fx.offset();
+
       ctx.save();
+      ctx.translate(shake.x, shake.y);
+      // A shaken camera must not reveal the letterbox behind the scene, so the painted field is
+      // slightly oversized while it moves.
+      ctx.save();
+      ctx.translate(-8, -8);
+      ctx.scale(1.0125, 1.022);
       world.terrain.draw(ctx, world.distanceM);
+      ctx.restore();
 
       if (world.screen === SCREEN.TITLE) {
         world.scenes.drawTitle(ctx, world);
       } else {
         for (let i = 1; i < live.length; i += 1) live[i].draw(ctx);
+        world.fx.drawStreaks(ctx, world);
         world.turkey.draw(ctx);
+        world.fx.draw(ctx);
+      }
+      ctx.restore();
+
+      if (world.screen !== SCREEN.TITLE) {
+        world.fx.drawFlash(ctx);
         world.hud.draw(ctx, world);
 
         if (world.screen === SCREEN.PAUSED) world.scenes.drawPaused(ctx, world);
         if (world.screen === SCREEN.CAUGHT) world.scenes.drawCaught(ctx, world);
         if (world.screen === SCREEN.ESCAPED) world.scenes.drawEscaped(ctx, world);
       }
-      ctx.restore();
     }
 
     // A staged screenshot is the same world advanced by a fixed script and painted once, so the
