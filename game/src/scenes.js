@@ -23,36 +23,127 @@ window.DN = window.DN || {};
     ctx.stroke();
   }
 
+  // A warm lift over the whole stage so the two endings are legible at contact-sheet size. The edges
+  // keep their depth; only the middle opens up where the action and the banner meet.
+  function endLight(ctx, tone) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(560, 420, 60, 560, 420, 760);
+    g.addColorStop(0, DN.alpha(P.mustard, 0.26));
+    g.addColorStop(0.55, DN.alpha(tone, 0.11));
+    g.addColorStop(1, DN.alpha(tone, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, C.FIELD.width, C.FIELD.height);
+    ctx.restore();
+  }
+
+  // The ending is a band at the foot of the frame, not a card over the action. The catch and the
+  // escape are the picture; the band only names what happened and how to play again.
+  function endBanner(ctx, world, title, subtitle, tone, detail) {
+    const y = 600;
+    const h = 112;
+    ctx.fillStyle = DN.alpha('#120a08', 0.86);
+    ctx.fillRect(0, y, C.FIELD.width, h);
+    ctx.fillStyle = DN.alpha(tone, 0.65);
+    ctx.fillRect(0, y, C.FIELD.width, 4);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const light = ctx.createRadialGradient(C.FIELD.width / 2, y + 12, 20, C.FIELD.width / 2, y + 12, 720);
+    light.addColorStop(0, DN.alpha(tone, 0.16));
+    light.addColorStop(1, DN.alpha(tone, 0));
+    ctx.fillStyle = light;
+    ctx.fillRect(0, y, C.FIELD.width, h);
+    ctx.restore();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = tone;
+    ctx.font = '700 45px ' + SERIF;
+    ctx.fillText(title, 42, y + 47);
+    ctx.fillStyle = DN.alpha(P.cream, 0.85);
+    ctx.font = 'italic 17px ' + SERIF;
+    ctx.fillText(subtitle, 44, y + 72);
+    if (detail) {
+      ctx.fillStyle = DN.alpha(P.cream, 0.68);
+      ctx.font = '13px ' + UI;
+      ctx.fillText(detail, 44, y + 94);
+    }
+
+    const numbers = [
+      ['DISTANCE', Math.floor(world.distanceM) + ' m'],
+      ['SCORE', String(Math.floor(world.score))],
+      ['BEST', String(Math.floor(world.best)) + ' m'],
+    ];
+    let x = 360;
+    for (let i = 0; i < numbers.length; i += 1) {
+      ctx.fillStyle = DN.alpha(P.cream, 0.64);
+      ctx.font = '600 12px ' + UI;
+      ctx.fillText(numbers[i][0], x, y + 34);
+      ctx.fillStyle = P.cream;
+      ctx.font = '700 24px "Courier New", ui-monospace, monospace';
+      ctx.fillText(numbers[i][1], x, y + 62);
+      x += 218;
+    }
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = P.mustard;
+    ctx.font = '700 17px ' + UI;
+    ctx.fillText('Press Space to run again', 1238, y + 46);
+    ctx.fillStyle = DN.alpha(P.cream, 0.68);
+    ctx.font = '14px ' + UI;
+    ctx.fillText('Esc — back to title', 1238, y + 72);
+  }
+
   // The farmer as the title sees him: a shape on the horizon, hat and shoulders, no detail. He is
   // drawn from the same silhouette the chase uses, so the two read as the same man.
   function silhouette(ctx, x, y, s) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
-    ctx.fillStyle = DN.alpha('#120a08', 0.55);
+    ctx.fillStyle = DN.alpha('#120a08', 0.72);
+    ctx.strokeStyle = DN.alpha(P.mustard, 0.42);
+    ctx.lineWidth = 3;
 
-    ctx.beginPath();
-    ctx.ellipse(0, 4, 40, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
+    function stamp(path) {
+      path();
+      ctx.stroke();
+      ctx.fill();
+    }
 
-    ctx.fillRect(-20, -84, 40, 62);
-    ctx.beginPath();
-    ctx.ellipse(0, -96, 15, 16, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillRect(-8, -46, 6, 46);
-    ctx.fillRect(4, -46, 6, 46);
-
-    ctx.beginPath();
-    ctx.ellipse(0, -112, 34, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(0, -118, 18, 11, 0, Math.PI, 0);
-    ctx.fill();
+    stamp(() => {
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 40, 9, 0, 0, Math.PI * 2);
+    });
+    stamp(() => {
+      ctx.beginPath();
+      ctx.rect(-20, -84, 40, 62);
+    });
+    stamp(() => {
+      ctx.beginPath();
+      ctx.ellipse(0, -96, 15, 16, 0, 0, Math.PI * 2);
+    });
+    stamp(() => {
+      ctx.beginPath();
+      ctx.rect(-8, -46, 6, 46);
+    });
+    stamp(() => {
+      ctx.beginPath();
+      ctx.rect(4, -46, 6, 46);
+    });
+    stamp(() => {
+      ctx.beginPath();
+      ctx.ellipse(0, -112, 34, 8, 0, 0, Math.PI * 2);
+    });
+    stamp(() => {
+      ctx.beginPath();
+      ctx.ellipse(0, -118, 18, 11, 0, Math.PI, 0);
+    });
 
     // The bell, still in his hand even at this distance: the one detail that matters.
-    ctx.beginPath();
-    ctx.arc(26, -74, 7, 0, Math.PI * 2);
-    ctx.fill();
+    stamp(() => {
+      ctx.beginPath();
+      ctx.arc(26, -74, 7, 0, Math.PI * 2);
+    });
 
     ctx.restore();
   }
@@ -95,11 +186,20 @@ window.DN = window.DN || {};
   }
 
   function prompt(ctx, text, y, world, colour, centre) {
-    const pulse = 0.62 + 0.38 * Math.sin(world.time * 3.4);
+    const pulse = 0.78 + 0.10 * Math.sin(world.time * 3.4);
     ctx.textAlign = 'center';
-    ctx.fillStyle = DN.alpha(colour || P.cream, pulse);
     ctx.font = '700 22px ' + UI;
-    ctx.fillText(text, centre === undefined ? C.FIELD.width / 2 : centre, y);
+    const cx = centre === undefined ? C.FIELD.width / 2 : centre;
+    const w = ctx.measureText(text).width + 44;
+    ctx.fillStyle = DN.alpha('#120a08', 0.82);
+    ctx.beginPath();
+    ctx.roundRect(cx - w / 2, y - 24, w, 34, 17);
+    ctx.fill();
+    ctx.strokeStyle = DN.alpha(colour || P.cream, 0.55);
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = DN.alpha(P.cream, pulse);
+    ctx.fillText(text, cx, y);
   }
 
   function stat(ctx, x, y, label, value) {
@@ -139,7 +239,7 @@ window.DN = window.DN || {};
 
         control(ctx, 372, 278, 'SPACE', 'hop — hold to gobble');
         control(ctx, 372, 302, 'UP / DOWN', 'change lane (W / S)');
-        control(ctx, 372, 326, 'P', 'pause     ESC  quit to title');
+        control(ctx, 372, 326, 'P', 'pause · ESC quit');
 
         ctx.fillStyle = DN.alpha(P.cream, 0.66);
         ctx.font = '600 14px ' + UI;
@@ -189,70 +289,19 @@ window.DN = window.DN || {};
       },
 
       drawCaught: function (ctx, world) {
-        ctx.save();
-        ctx.fillStyle = DN.alpha('#120a08', 0.42);
-        ctx.fillRect(0, 0, C.FIELD.width, C.FIELD.height);
-
-        // The panel sits on the right and the dim is light, so the farmer holding the bird and the
-        // oven behind them stay visible: an end screen that hid the moment would waste the frame.
-        const cx = 940;
-        panel(ctx, 650, 132, 580, 452);
-
-        ctx.textAlign = 'center';
-        ctx.fillStyle = P.danger;
-        ctx.font = '700 52px ' + SERIF;
-        ctx.fillText('CAUGHT', cx, 212);
-        ctx.fillStyle = DN.alpha(P.cream, 0.86);
-        ctx.font = 'italic 24px ' + SERIF;
-        ctx.fillText('dinner is served', cx, 250);
-
-        stat(ctx, 720, 316, 'DISTANCE', Math.floor(world.distanceM) + ' m');
-        stat(ctx, 720, 362, 'SCORE', String(Math.floor(world.score)));
-        stat(ctx, 720, 408, 'BEST', String(Math.floor(world.best)) + ' m');
-
-        prompt(ctx, 'Press Space to run again', 490, world, P.mustard, cx);
-        ctx.textAlign = 'center';
-        ctx.fillStyle = DN.alpha(P.cream, 0.58);
-        ctx.font = '15px ' + UI;
-        ctx.fillText('Esc — back to title', cx, 522);
-
-        ctx.restore();
+        // No dim: the farmer holding the bird is the whole point of the frame. Warm oven light lifts
+        // the action instead of burying it under an end panel.
+        endLight(ctx, P.burntOrange);
+        endBanner(ctx, world, 'CAUGHT', 'dinner is served', P.danger);
       },
 
       drawEscaped: function (ctx, world) {
-        ctx.save();
-        ctx.fillStyle = DN.alpha('#120a08', 0.40);
-        ctx.fillRect(0, 0, C.FIELD.width, C.FIELD.height);
-
-        const cx = 940;
-        panel(ctx, 640, 118, 600, 484);
-
-        ctx.textAlign = 'center';
-        ctx.fillStyle = P.mustard;
-        ctx.font = '700 54px ' + SERIF;
-        ctx.fillText('ESCAPED', cx, 198);
-        ctx.fillStyle = DN.alpha(P.cream, 0.88);
-        ctx.font = 'italic 24px ' + SERIF;
-        ctx.fillText('not on the menu', cx, 236);
-
-        stat(ctx, 710, 304, 'DISTANCE', Math.floor(world.distanceM) + ' m');
-        stat(ctx, 710, 350, 'SCORE', String(Math.floor(world.score)));
-        stat(ctx, 710, 396, 'BEST', String(Math.floor(world.best)) + ' m');
-
-        ctx.textAlign = 'center';
-        ctx.fillStyle = DN.alpha(P.cream, 0.7);
-        ctx.font = '15px ' + UI;
+        endLight(ctx, P.mustard);
         const lives = world.turkey.lives;
-        ctx.fillText(lives > 0
-          ? 'with ' + lives + ' live' + (lives === 1 ? '' : 's') + ' to spare — ' + C.LIVES_BONUS + ' points each'
-          : 'by the skin of your feathers', cx, 442);
-
-        prompt(ctx, 'Press Space to run again', 504, world, P.mustard, cx);
-        ctx.fillStyle = DN.alpha(P.cream, 0.58);
-        ctx.font = '15px ' + UI;
-        ctx.fillText('Esc — back to title', cx, 536);
-
-        ctx.restore();
+        const detail = lives > 0
+          ? lives + ' live' + (lives === 1 ? '' : 's') + ' to spare — ' + C.LIVES_BONUS + ' points each'
+          : 'by the skin of your feathers';
+        endBanner(ctx, world, 'ESCAPED', 'not on the menu', P.mustard, detail);
       },
     };
   }
