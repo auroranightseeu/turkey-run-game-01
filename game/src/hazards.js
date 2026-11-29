@@ -290,6 +290,21 @@ window.DN = window.DN || {};
         ctx.fillRect(x - 62, y - 108, 124, 108);
         ctx.fillStyle = DN.shade(P.steel, -0.38);
         ctx.fillRect(x - 68, y - 116, 136, 12);
+        // Dark steel outline, hinges and a control knob: the cues that turn the grey box into an
+        // appliance before the door even opens.
+        ctx.strokeStyle = DN.shade('#120a08', 0.10);
+        ctx.lineWidth = 5;
+        ctx.strokeRect(x - 62, y - 108, 124, 108);
+        ctx.fillStyle = DN.shade(P.steel, -0.18);
+        ctx.fillRect(x - 52, y - 112, 16, 6);
+        ctx.fillRect(x + 36, y - 112, 16, 6);
+        ctx.beginPath();
+        ctx.arc(x + 50, y - 96, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = DN.shade(P.mustard, -0.22);
+        ctx.beginPath();
+        ctx.arc(x + 50, y - 96, 2, 0, Math.PI * 2);
+        ctx.fill();
 
         // The fire is always lit, and the door being shut is what makes it a hazard rather than a
         // campfire: a warm spill on the floor tells the player "hot" from a whole lane away, and the
@@ -397,10 +412,15 @@ window.DN = window.DN || {};
         ctx.stroke();
         ctx.fillStyle = DN.shade(P.mustard, -0.20);
         ctx.fillRect(-30, -58, 60, 5);
+        ctx.fillStyle = DN.alpha(P.mustard, 0.18 * heat);
+        ctx.fillRect(-43, -70, 86, 66);
         ctx.fillStyle = DN.shade(P.steel, 0.20);
         ctx.beginPath();
-        ctx.arc(0, -22, 4, 0, Math.PI * 2);
+        ctx.arc(-34, -39, 3, 0, Math.PI * 2);
+        ctx.arc(34, -39, 3, 0, Math.PI * 2);
         ctx.fill();
+        ctx.fillStyle = DN.shade(P.woodDark, 0.30);
+        ctx.fillRect(-24, -20, 48, 7);
         ctx.restore();
 
         // A heat shimmer under it, so an open oven reads even in a still frame.
