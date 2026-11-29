@@ -246,7 +246,9 @@ window.DN = window.DN || {};
 
       if (world.screen !== SCREEN.TITLE) {
         world.fx.drawFlash(ctx);
-        world.hud.draw(ctx, world);
+        // The end banner owns the bottom of the frame. The play HUD must stop there too, or its
+        // score slab shows through as ghost text behind the ending's own numbers.
+        if (world.screen === SCREEN.PLAY || world.screen === SCREEN.PAUSED) world.hud.draw(ctx, world);
 
         if (world.screen === SCREEN.PAUSED) world.scenes.drawPaused(ctx, world);
         if (world.screen === SCREEN.CAUGHT) world.scenes.drawCaught(ctx, world);
