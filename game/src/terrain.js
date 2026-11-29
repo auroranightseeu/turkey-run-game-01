@@ -496,6 +496,66 @@ window.DN = window.DN || {};
 
     // The kitchen's own light: two warm pools thrown by the range and the ovens, laid additively over
     // the finished room so the walls and floor pick up the fire instead of sitting in a flat wash.
+    function drawUpperLight(ctx, w) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // The band above the HUD used to be dead brown. A soft amber wash gives it depth, and a small
+      // hanging lamp at a fixed screen x gives the eye a source for the warm light below.
+      const wash = ctx.createLinearGradient(0, 0, 0, 250);
+      wash.addColorStop(0, DN.alpha(P.mustard, 0.10 + 0.06 * w.kitchen));
+      wash.addColorStop(1, DN.alpha(P.burntOrange, 0));
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, F.width, 250);
+
+      const lx = 1080;
+      const glow = ctx.createRadialGradient(lx, 92, 6, lx, 92, 190);
+      glow.addColorStop(0, DN.alpha(P.mustard, 0.30));
+      glow.addColorStop(0.45, DN.alpha(P.burntOrange, 0.10));
+      glow.addColorStop(1, DN.alpha(P.burntOrange, 0));
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(lx, 92, 190, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.strokeStyle = DN.alpha(P.woodDark, 0.72);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(lx, 0);
+      ctx.lineTo(lx, 62);
+      ctx.stroke();
+      ctx.fillStyle = DN.shade(P.steel, -0.30);
+      ctx.beginPath();
+      ctx.moveTo(lx - 22, 80);
+      ctx.lineTo(lx + 22, 80);
+      ctx.lineTo(lx + 14, 62);
+      ctx.lineTo(lx - 14, 62);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = DN.alpha(P.mustard, 0.92);
+      ctx.beginPath();
+      ctx.ellipse(lx, 82, 13, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawHaze(ctx, w) {
+      // One precomputed gradient, two stops: a warm veil that makes the far wall recede without a
+      // per-pixel operation or a second copy of the scene.
+      const haze = ctx.createLinearGradient(0, 96, 0, 560);
+      haze.addColorStop(0, DN.alpha(P.burntOrange, 0.10 + 0.07 * w.kitchen));
+      haze.addColorStop(0.62, DN.alpha(P.mustard, 0.025));
+      haze.addColorStop(1, DN.alpha(P.burntOrange, 0));
+      ctx.fillStyle = haze;
+      ctx.fillRect(0, 96, F.width, 464);
+
+      const vignette = ctx.createRadialGradient(640, 380, 320, 640, 380, 830);
+      vignette.addColorStop(0, DN.alpha('#120a08', 0));
+      vignette.addColorStop(1, DN.alpha('#120a08', 0.24));
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, F.width, F.height);
+    }
+
     function drawRoomLight(ctx, w) {
       if (w.kitchen < 0.02) return;
       ctx.save();
@@ -559,6 +619,8 @@ window.DN = window.DN || {};
         drawGround(ctx, w, scroll);
         drawRoomLight(ctx, w);
         drawSteam(ctx, w);
+        drawUpperLight(ctx, w);
+        drawHaze(ctx, w);
       },
     };
   }
